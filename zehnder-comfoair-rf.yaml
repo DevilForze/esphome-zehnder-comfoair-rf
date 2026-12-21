@@ -64,9 +64,9 @@ dashboard_import:
 
 # Components come from THIS repo at the same tag. Never point this at a third party.
 external_components:
-  - source: github://JoooostB/esphome-zehnder-comfoair-rf@v${project_version}
+  - source: github://DevilForze/esphome-zehnder-comfoair-rf@test/standard-300
     components: [nrf905, zehnder]
-    refresh: 1d
+    refresh: 0s
 
 time:
   - platform: homeassistant
