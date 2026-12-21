@@ -95,6 +95,10 @@ void ZehnderRF::setup() {
   this->pref_ = global_preferences->make_preference<Config>(hash, true);
   if (this->pref_.load(&this->config_)) {
     ESP_LOGD(TAG, "Config load ok");
+    // Pairings saved before this fix may hold the join-only type 0x12; normal traffic uses 0x01.
+    if (this->config_.fan_main_unit_type == FAN_TYPE_MAIN_UNIT_JOIN) {
+      this->config_.fan_main_unit_type = FAN_TYPE_MAIN_UNIT;
+    }
   }
 
   // Set nRF905 config
@@ -240,7 +244,7 @@ void ZehnderRF::rfHandleReceived(const uint8_t *const pData, const uint8_t dataL
           (void) memset(this->_txFrame, 0, FAN_FRAMESIZE);  // Clear frame data
 
           // Found a main unit, so send a join request
-          pTxFrame->rx_type = FAN_TYPE_MAIN_UNIT;  // Set type to main unit
+          pTxFrame->rx_type = pResponse->tx_type;  // Address the type the unit announced (0x01 on CA350, 0x12 on ComfoAir Standard)
           pTxFrame->rx_id = pResponse->tx_id;      // Set ID to the ID of the main unit
           pTxFrame->tx_type = this->config_.fan_my_device_type;
           pTxFrame->tx_id = this->config_.fan_my_device_id;
@@ -292,7 +296,7 @@ void ZehnderRF::rfHandleReceived(const uint8_t *const pData, const uint8_t dataL
 
             (void) memset(this->_txFrame, 0, FAN_FRAMESIZE);  // Clear frame data
 
-            pTxFrame->rx_type = FAN_TYPE_MAIN_UNIT;  // Set type to main unit
+            pTxFrame->rx_type = this->config_.fan_main_unit_type;  // Type the unit announced during discovery
             pTxFrame->rx_id = pResponse->tx_id;      // Set ID to the ID of the main unit
             pTxFrame->tx_type = this->config_.fan_my_device_type;
             pTxFrame->tx_id = this->config_.fan_my_device_id;
@@ -323,6 +327,29 @@ void ZehnderRF::rfHandleReceived(const uint8_t *const pData, const uint8_t dataL
     case StateDiscoveryJoinComplete:
       ESP_LOGD(TAG, "StateDiscoveryJoinComplete");
       switch (pResponse->command) {
+        case FAN_FRAME_0B:
+          // ComfoAir Standard (main unit type 0x12) does not send 0x0D after our 0x0B ack;
+          // it repeats its own 0x0B instead. Accept that as join success.
+          if ((pResponse->tx_type == this->config_.fan_main_unit_type) &&
+              (pResponse->tx_id == this->config_.fan_main_unit_id) &&
+              (pResponse->rx_type == this->config_.fan_my_device_type) &&
+              (pResponse->rx_id == this->config_.fan_my_device_id)) {
+            ESP_LOGD(TAG, "Discovery: received 0x0B from main unit after ack, treating as join success");
+
+            this->rfComplete();
+
+            ESP_LOGD(TAG, "Saving pairing config");
+            // The unit only uses its announced type (0x12 on ComfoAir Standard) during the join;
+            // it answers normal traffic as type 0x01, so store that.
+            this->config_.fan_main_unit_type = FAN_TYPE_MAIN_UNIT;
+            this->pref_.save(&this->config_);
+
+            this->state_ = StateIdle;
+          } else {
+            ESP_LOGV(TAG, "Ignoring 0x0B from ID 0x%02X (own ack relayed)", pResponse->tx_id);
+          }
+          break;
+
         case FAN_TYPE_QUERY_NETWORK:
           if ((pResponse->rx_type == this->config_.fan_main_unit_type) &&
               (pResponse->rx_id == this->config_.fan_main_unit_id) &&
@@ -333,6 +360,9 @@ void ZehnderRF::rfHandleReceived(const uint8_t *const pData, const uint8_t dataL
             this->rfComplete();
 
             ESP_LOGD(TAG, "Saving pairing config");
+            // The unit only uses its announced type (0x12 on ComfoAir Standard) during the join;
+            // it answers normal traffic as type 0x01, so store that.
+            this->config_.fan_main_unit_type = FAN_TYPE_MAIN_UNIT;
             this->pref_.save(&this->config_);
 
             this->state_ = StateIdle;
