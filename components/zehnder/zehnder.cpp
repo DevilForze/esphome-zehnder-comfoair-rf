@@ -496,7 +496,7 @@ void ZehnderRF::queryDevice(void) {
 
   // Build frame
   pFrame->rx_type = this->config_.fan_main_unit_type;
-  pFrame->rx_id = this->config_.fan_main_unit_id;
+  pFrame->rx_id = 0x00;  // EXPERIMENT: wall switch addresses rx_id 0x00
   pFrame->tx_type = this->config_.fan_my_device_type;
   pFrame->tx_id = this->config_.fan_my_device_id;
   pFrame->ttl = FAN_TTL;
@@ -528,7 +528,7 @@ void ZehnderRF::setSpeed(const uint8_t paramSpeed, const uint8_t paramTimer) {
 
     // Build frame
     pFrame->rx_type = this->config_.fan_main_unit_type;
-    pFrame->rx_id = this->config_.fan_main_unit_id;
+    pFrame->rx_id = 0x00;  // EXPERIMENT: wall switch addresses rx_id 0x00
     pFrame->tx_type = this->config_.fan_my_device_type;
     pFrame->tx_id = this->config_.fan_my_device_id;
     pFrame->ttl = FAN_TTL;
