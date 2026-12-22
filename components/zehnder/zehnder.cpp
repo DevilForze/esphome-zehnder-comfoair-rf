@@ -101,6 +101,13 @@ void ZehnderRF::setup() {
     }
   }
 
+  // EXPERIMENT: act as the existing wall switch (type 0x03, ID 0xA0) on the captured network
+  this->config_.fan_networkId = 0xEFF79F8F;
+  this->config_.fan_my_device_type = 0x03;
+  this->config_.fan_my_device_id = 0xA0;
+  this->config_.fan_main_unit_type = 0x01;
+  this->config_.fan_main_unit_id = 0x7D;
+
   // Set nRF905 config
   nrf905::Config rfConfig;
   rfConfig = this->rf_->getConfig();
