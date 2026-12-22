@@ -403,7 +403,10 @@ void ZehnderRF::rfHandleReceived(const uint8_t *const pData, const uint8_t dataL
                      pResponse->payload.fanSettings.timer);
             this->rfComplete();
 
-            this->rfComplete();
+            // Publish the speed the unit confirmed, so the speed check does not keep resending
+            this->state = pResponse->payload.fanSettings.speed > 0;
+            this->speed = pResponse->payload.fanSettings.speed;
+            this->publish_state();
 
             (void) memset(this->_txFrame, 0, FAN_FRAMESIZE);  // Clear frame data
 
@@ -443,8 +446,21 @@ void ZehnderRF::rfHandleReceived(const uint8_t *const pData, const uint8_t dataL
       break;
 
     default:
-      ESP_LOGD(TAG, "Received frame from unknown device in unknown state; type 0x%02X from ID 0x%02X type 0x%02X",
-               pResponse->command, pResponse->tx_id, pResponse->tx_type);
+      if ((pResponse->command == FAN_TYPE_FAN_SETTINGS) &&
+          (pResponse->rx_type == this->config_.fan_my_device_type) &&
+          (pResponse->rx_id == this->config_.fan_my_device_id) &&
+          (pResponse->tx_id == this->config_.fan_main_unit_id)) {
+        // Unsolicited fan settings for us (e.g. the unit answering a wall switch sharing our ID)
+        if (this->speed != pResponse->payload.fanSettings.speed) {
+          ESP_LOGD(TAG, "Unit reports speed 0x%02X", pResponse->payload.fanSettings.speed);
+          this->state = pResponse->payload.fanSettings.speed > 0;
+          this->speed = pResponse->payload.fanSettings.speed;
+          this->publish_state();
+        }
+      } else {
+        ESP_LOGD(TAG, "Received frame from unknown device in unknown state; type 0x%02X from ID 0x%02X type 0x%02X",
+                 pResponse->command, pResponse->tx_id, pResponse->tx_type);
+      }
       break;
   }
 }
