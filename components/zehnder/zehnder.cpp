@@ -325,31 +325,9 @@ void ZehnderRF::rfHandleReceived(const uint8_t *const pData, const uint8_t dataL
       break;
 
     case StateDiscoveryJoinComplete:
-      ESP_LOGD(TAG, "StateDiscoveryJoinComplete");
+      ESP_LOGI(TAG, "JoinComplete RX: rx %02X/%02X tx %02X/%02X ttl %02X cmd %02X n %u", pResponse->rx_type, pResponse->rx_id, pResponse->tx_type, pResponse->tx_id, pResponse->ttl, pResponse->command, pResponse->parameter_count);
       switch (pResponse->command) {
-        case FAN_FRAME_0B:
-          // ComfoAir Standard (main unit type 0x12) does not send 0x0D after our 0x0B ack;
-          // it repeats its own 0x0B instead. Accept that as join success.
-          if ((pResponse->tx_type == this->config_.fan_main_unit_type) &&
-              (pResponse->tx_id == this->config_.fan_main_unit_id) &&
-              (pResponse->rx_type == this->config_.fan_my_device_type) &&
-              (pResponse->rx_id == this->config_.fan_my_device_id)) {
-            ESP_LOGD(TAG, "Discovery: received 0x0B from main unit after ack, treating as join success");
-
-            this->rfComplete();
-
-            ESP_LOGD(TAG, "Saving pairing config");
-            // The unit only uses its announced type (0x12 on ComfoAir Standard) during the join;
-            // it answers normal traffic as type 0x01, so store that.
-            this->config_.fan_main_unit_type = FAN_TYPE_MAIN_UNIT;
-            this->pref_.save(&this->config_);
-
-            this->state_ = StateIdle;
-          } else {
-            ESP_LOGV(TAG, "Ignoring 0x0B from ID 0x%02X (own ack relayed)", pResponse->tx_id);
-          }
-          break;
-
+        // DIAGNOSE: no early success on repeated 0x0B; log every frame instead
         case FAN_TYPE_QUERY_NETWORK:
           if ((pResponse->rx_type == this->config_.fan_main_unit_type) &&
               (pResponse->rx_id == this->config_.fan_main_unit_id) &&
